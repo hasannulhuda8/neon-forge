@@ -194,13 +194,22 @@ export function spriteImage(name) {
 }
 
 // Draw a unit centred at (cx, feetY), `size` px tall, with a gentle idle bob.
-export function drawUnitSprite(ctx, kind, cx, feetY, size, flip, t, flash = 0) {
+// `opts.ground` (board enemies only) seats the painted sprite in the arena:
+// saturation pulled toward the gritty floor and a thin rim of reactor violet
+// (or squad cyan) on the side the light comes from — never a flat drop shadow.
+export function drawUnitSprite(ctx, kind, cx, feetY, size, flip, t, flash = 0, opts = null) {
   const img = spriteImage(kind);
   const bob = Math.sin(t * 2.2 + cx * 0.01) * 2.2;
   if (img) {
     const w = size * img.naturalWidth / img.naturalHeight;
     ctx.save();
-    if (flash > 0) ctx.filter = 'brightness(' + (1 + flash * 1.6) + ')';
+    const filters = [];
+    if (flash > 0) filters.push('brightness(' + (1 + flash * 1.6) + ')');
+    if (opts && opts.ground) {
+      filters.push('saturate(.82)', 'contrast(1.03)', 'brightness(.97)');
+      if (opts.rim) filters.push('drop-shadow(' + opts.rimDx + 'px 0 2px ' + opts.rim + ')');
+    }
+    if (filters.length) ctx.filter = filters.join(' ');
     ctx.drawImage(img, cx - w / 2, feetY - size + bob, w, size);
     ctx.restore();
     return;

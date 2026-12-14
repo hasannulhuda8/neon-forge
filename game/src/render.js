@@ -212,6 +212,78 @@ function highlightTile(ctx, x, y, fill, edge) {
   if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 2.5; ctx.strokeRect(px + 3, py + 3, TILE - 6, TILE - 6); }
 }
 
+// --- monster grounding -------------------------------------------------------
+// Painted siege sprites must sit IN the arena, not on it: a soft offset
+// shadow pool, dark ambient occlusion where feet/claws/thrusters meet the
+// tile, a whisper of dust and ember light around the contact points, and a
+// few floor streaks drawn back over the feet for depth. No flat drop shadow.
+function softPool(ctx, cx, cy, rx, ry, color, alpha) {
+  ctx.save();
+  ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+  const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+  g.addColorStop(0, color.replace('A', alpha));
+  g.addColorStop(0.62, color.replace('A', alpha * 0.55));
+  g.addColorStop(1, color.replace('A', 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+const GROUNDING = {
+  // rx/ry/alpha: shadow pool; contacts: x offsets of feet/claws on the tile
+  titan: { rx: 56, ry: 14, alpha: 0.66, contacts: [-34, -14, 16, 36], dust: 7, hover: 0 },
+  crab:  { rx: 46, ry: 12, alpha: 0.58, contacts: [-34, -17, 6, 27], dust: 6, hover: 0 },
+  drone: { rx: 36, ry: 9,  alpha: 0.36, contacts: [-16, 14], dust: 3, hover: 1 },
+};
+function drawMonsterGrounding(ctx, u, cx, feet, t) {
+  const p = GROUNDING[u.kind] || { rx: 40, ry: 11, alpha: 0.52, contacts: [-22, 20], dust: 5, hover: 0 };
+  const seed = u.id * 37.7;
+  // main shadow pool, offset away from the reactor light (east monsters
+  // throw west and vice versa), softer and lower for the hovering drone
+  const dir = cx < BOARD_X + 6 * TILE ? 1 : -1;
+  softPool(ctx, cx + dir * 7, feet - 1 + p.hover * 3, p.rx, p.ry, 'rgba(2,4,10,A)', p.alpha);
+  softPool(ctx, cx + dir * 4, feet - 3, p.rx * 0.62, p.ry * 0.72, 'rgba(0,0,0,A)', p.alpha * 0.75);
+  // warm bounce off the floor under the hull — ties sprite to tile colour
+  softPool(ctx, cx, feet - 2, p.rx * 0.8, p.ry * 0.8, 'rgba(255,110,46,A)', p.hover ? 0.10 : 0.13);
+  // ambient occlusion exactly at each contact point
+  for (const ox of p.contacts)
+    softPool(ctx, cx + ox, feet - 3, u.boss ? 17 : 13, 5.5, 'rgba(0,0,0,A)', p.hover ? 0.34 : 0.62);
+  // settled dust + a few drifting embers around the feet (deterministic)
+  for (let i = 0; i < p.dust; i++) {
+    const a = seed + i * 2.399;
+    const dx = Math.cos(a) * p.rx * (0.55 + (i % 3) * 0.22);
+    const dy = Math.sin(a * 1.7) * 3 - 2;
+    softPool(ctx, cx + dx, feet + dy, 9 + (i % 3) * 4, 3.4, 'rgba(196,168,138,A)', 0.10);
+    if (i % 2 === 0) {
+      const ex = cx + dx * 0.8, ey = feet - 4 - ((t * 9 + i * 7 + seed) % 16);
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = '#FFB02E'; ctx.fillRect(ex, ey, 2, 2);
+      ctx.globalAlpha = 1;
+    }
+  }
+  if (p.hover) { // thruster wash: a faint hot reflection under the drone
+    softPool(ctx, cx, feet - 4, 24, 6, 'rgba(255,129,46,A)', 0.16 + Math.sin(t * 6 + seed) * 0.04);
+  }
+}
+// Drawn back OVER the sprite's lowest pixels: floor streaks, scorch and
+// hazard glints in front of the feet, so the monster has depth in the tile.
+function drawMonsterForeground(ctx, u, cx, feet, t) {
+  const p = GROUNDING[u.kind] || { rx: 40, contacts: [-22, 20], hover: 0 };
+  const seed = u.id * 37.7;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const a = seed + i * 1.93;
+    const x0 = cx + Math.cos(a) * p.rx * 0.85;
+    const y0 = feet - 1 - (i % 2) * 2;
+    ctx.strokeStyle = i % 2 ? 'rgba(10,16,30,.55)' : 'rgba(255,140,60,.20)';
+    ctx.lineWidth = i % 2 ? 3 : 2;
+    ctx.beginPath(); ctx.moveTo(x0 - 13, y0); ctx.lineTo(x0 + 13, y0 - 2); ctx.stroke();
+  }
+  if (!p.hover) for (const ox of p.contacts) // grit kicked up over the toes
+    softPool(ctx, cx + ox + 3, feet - 2, 10, 3.6, 'rgba(24,20,26,A)', 0.42);
+  ctx.restore();
+}
+
 function drawBoard(ctx, st, ui, t) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 28;
@@ -252,8 +324,11 @@ function drawBoard(ctx, st, ui, t) {
   const sorted = [...st.units].filter(u => u.alive).sort((a, b) => a.py - b.py);
   for (const u of sorted) {
     const cx = tileCX(u.px), feet = tileCY(u.py) + TILE / 2 - 4;
-    ctx.fillStyle = 'rgba(0,0,0,.45)';
-    ctx.beginPath(); ctx.ellipse(cx, feet - 2, u.boss ? 40 : 28, 9, 0, 0, Math.PI * 2); ctx.fill();
+    if (u.side === 'enemy') drawMonsterGrounding(ctx, u, cx, feet, t);
+    else {
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.beginPath(); ctx.ellipse(cx, feet - 2, u.boss ? 40 : 28, 9, 0, 0, Math.PI * 2); ctx.fill();
+    }
     if (ui.selected === u) {
       const bx = BOARD_X + u.x * TILE, by = BOARD_Y + u.y * TILE;
       ctx.strokeStyle = PALETTE.player; ctx.lineWidth = 4; ctx.lineCap = 'round';
@@ -273,7 +348,16 @@ function drawBoard(ctx, st, ui, t) {
       ctx.beginPath(); ctx.arc(cx + 26, feet - 88, 11, 0, Math.PI * 2); ctx.fill();
       text(ctx, '!', cx + 26, feet - 87, 15, '#FFFFFF', 'center', 900);
     }
-    drawUnitSprite(ctx, u.kind, cx, feet, u.boss ? 132 : 100, u.side === 'enemy', t + u.id, u.flash);
+    let groundOpts = null;
+    if (u.side === 'enemy') {
+      // rim from the reactor, or squad cyan when a mecha is right beside it
+      const nearSquad = st.units.some(o => o.alive && o.side === 'player' && dist(o, u) <= 2);
+      const west = cx > BOARD_X + 6 * TILE; // reactor light hits this flank
+      groundOpts = { ground: true, rimDx: west ? -2.5 : 2.5,
+                     rim: nearSquad ? 'rgba(39,230,255,.55)' : 'rgba(192,132,252,.60)' };
+    }
+    drawUnitSprite(ctx, u.kind, cx, feet, u.boss ? 132 : 100, u.side === 'enemy', t + u.id, u.flash, groundOpts);
+    if (u.side === 'enemy') drawMonsterForeground(ctx, u, cx, feet, t);
     if (u.stunned > 0) text(ctx, 'STUNNED', cx, feet - 84, 12, '#C084FC', 'center', 900);
     if (u.overcharged) text(ctx, 'OVERCHARGED', cx, feet - 84, 11, '#FFC94D', 'center', 900);
     // HP bar + numbers + AP pips
