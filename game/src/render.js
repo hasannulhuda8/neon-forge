@@ -154,7 +154,6 @@ function drawTile(ctx, x, y, t) {
 
 function drawReactor(ctx, st, t) {
   const cx = BOARD_X + 6 * TILE, cy = BOARD_Y + 4 * TILE; // centre of the 2x2
-  const frac = st.reactorHp / st.reactorMax;
   const pulse = 0.5 + Math.sin(t * 2.4) * 0.5;
   // violet aura pooling on the tiles around the cradle
   const aura = ctx.createRadialGradient(cx, cy + 30, 20, cx, cy + 30, 190);
@@ -191,8 +190,20 @@ function drawReactor(ctx, st, t) {
     ctx.beginPath(); ctx.moveTo(sx, sy - 11); ctx.lineTo(sx + 7, sy + 6); ctx.lineTo(sx - 7, sy + 6);
     ctx.closePath(); ctx.fill();
   }
-  text(ctx, 'LAST REACTOR ' + st.reactorHp + '/' + st.reactorMax, cx, cy + 84, 13, '#E9D5FF', 'center', 900);
-  hpBar(ctx, cx - 56, cy + 92, 112, frac, '#A855F7');
+}
+
+// Label + HP bar drawn after the units (see drawBoard) so a sprite standing
+// beside the cradle can never cover the objective's name or its hull.
+function drawReactorLabel(ctx, st) {
+  // centred a touch west of the cradle so the pill clears a damage-preview
+  // card pinned on a target south-east of the reactor
+  const cx = BOARD_X + 6 * TILE - 24, cy = BOARD_Y + 4 * TILE;
+  const frac = st.reactorHp / st.reactorMax;
+  ctx.fillStyle = 'rgba(8,13,24,.72)';
+  ctx.beginPath(); ctx.roundRect(cx - 88, cy + 64, 176, 40, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(192,132,252,.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+  text(ctx, 'LAST REACTOR ' + st.reactorHp + '/' + st.reactorMax, cx, cy + 80, 13, '#E9D5FF', 'center', 900);
+  hpBar(ctx, cx - 56, cy + 90, 112, frac, '#A855F7');
 }
 
 function highlightTile(ctx, x, y, fill, edge) {
@@ -294,6 +305,9 @@ function drawBoard(ctx, st, ui, t) {
   }
   ctx.globalAlpha = 1;
   if (ui.preview) drawPreview(ctx, ui.preview);
+  // topmost board layer: the label pill may touch a preview card's edge but
+  // never its text, and no sprite or card can hide the reactor's hull
+  drawReactorLabel(ctx, st);
 }
 
 function drawPreview(ctx, pv) {
