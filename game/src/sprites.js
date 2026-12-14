@@ -1,7 +1,9 @@
-// NEON FORGE unit art: seven mecha drawn as layered vector shapes on canvas,
-// one unmistakable silhouette per class — hound, shield-walker, mantis,
-// beetle, crab, drone and the obsidian titan. Cyan forge machines face right,
-// red-orange siege machines face left. No image files, no network.
+// NEON FORGE unit art: seven hand-painted mecha sprites (assets/*.png, one
+// unmistakable silhouette per class — hound, shield-walker, mantis, beetle,
+// crab, drone and the obsidian titan) plus the violet reactor and the arena
+// plate. Cyan forge machines face right, red-orange siege machines face
+// left. The vector painters below remain as the instant fallback while the
+// painted sprites load, so the board is never blank.
 
 function grad(ctx, x0, y0, x1, y1, stops) {
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -176,11 +178,36 @@ const PAINTERS = {
 
 export const SPRITE_KINDS = Object.keys(PAINTERS);
 
-// Draw a unit centred at (cx, feetY), `size` px tall. Enemy sprites flip.
+// Painted sprites, loaded once from game/assets/. Enemy art is painted
+// facing left already, so `flip` only mirrors the vector fallback.
+const IMAGES = {};
+if (typeof Image !== 'undefined') {
+  for (const name of [...SPRITE_KINDS, 'reactor', 'arena']) {
+    const img = new Image();
+    img.src = new URL('../assets/' + name + (name === 'arena' ? '.jpg' : '.png'), import.meta.url);
+    IMAGES[name] = img;
+  }
+}
+export function spriteImage(name) {
+  const img = IMAGES[name];
+  return img && img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+// Draw a unit centred at (cx, feetY), `size` px tall, with a gentle idle bob.
 export function drawUnitSprite(ctx, kind, cx, feetY, size, flip, t, flash = 0) {
+  const img = spriteImage(kind);
+  const bob = Math.sin(t * 2.2 + cx * 0.01) * 2.2;
+  if (img) {
+    const w = size * img.naturalWidth / img.naturalHeight;
+    ctx.save();
+    if (flash > 0) ctx.filter = 'brightness(' + (1 + flash * 1.6) + ')';
+    ctx.drawImage(img, cx - w / 2, feetY - size + bob, w, size);
+    ctx.restore();
+    return;
+  }
   const s = size / 100;
   ctx.save();
-  ctx.translate(cx, feetY);
+  ctx.translate(cx, feetY + bob);
   ctx.scale(flip ? -s : s, s);
   ctx.translate(-50, -96);
   PAINTERS[kind](ctx, t);

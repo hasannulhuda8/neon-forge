@@ -53,7 +53,7 @@ function refreshHighlights() {
     ui.hint = 'Cyan: move ' + u.move + ' · red: attack range ' + effectiveRange(u) + ' from here';
   } else if (ui.mode === 'attack') {
     ui.rangeTiles = rangeTilesFor(u);
-    ui.hint = 'Click an enemy in the red range — preview shows damage and hit chance';
+    ui.hint = 'Click an enemy in the red range';
   } else if (ui.mode === 'skill') {
     const skill = SKILLS[u.skill];
     if (skill.kind === 'move') ui.moveTiles = reachable(st, u, 4);

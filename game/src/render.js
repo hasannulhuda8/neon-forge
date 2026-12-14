@@ -4,7 +4,7 @@
 // damage preview follows the cursor so every shot is a readable decision.
 import { W, H, COLS, ROWS, TILE, BOARD_X, BOARD_Y, MAP, PALETTE, SKILLS } from './config.js';
 import { terrainAt, turnOrder, living, shotPreview, dist } from './engine.js';
-import { drawUnitSprite, drawPortrait } from './sprites.js';
+import { drawUnitSprite, drawPortrait, spriteImage } from './sprites.js';
 
 export const tileCX = x => BOARD_X + x * TILE + TILE / 2;
 export const tileCY = y => BOARD_Y + y * TILE + TILE / 2;
@@ -29,8 +29,11 @@ function text(ctx, s, x, y, size, color, align = 'left', weight = 700) {
   ctx.fillStyle = color; ctx.fillText(s, x, y);
 }
 function panel(ctx, x, y, w, h, edge = PALETTE.panelEdge) {
-  ctx.fillStyle = PALETTE.panel; ctx.strokeStyle = edge; ctx.lineWidth = 1.5;
+  // dark glass: the arena plate glows through, the border carries the status
+  ctx.fillStyle = 'rgba(10,18,34,.78)'; ctx.strokeStyle = edge; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x + 1.5, y + 1.5, w - 3, h - 3, 9); ctx.stroke();
 }
 function hpBar(ctx, x, y, w, frac, color) {
   ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -40,9 +43,15 @@ function hpBar(ctx, x, y, w, frac, color) {
 }
 
 function drawBackdrop(ctx, t) {
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#0B1526'); g.addColorStop(0.55, PALETTE.bg); g.addColorStop(1, '#0A0F1E');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const plate = spriteImage('arena');
+  if (plate) { // the painted foundry floor fills the whole frame, dimmed
+    ctx.drawImage(plate, 0, 0, W, H);
+    ctx.fillStyle = 'rgba(5,9,18,.52)'; ctx.fillRect(0, 0, W, H);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0B1526'); g.addColorStop(0.55, PALETTE.bg); g.addColorStop(1, '#0A0F1E');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
   // distant foundry silhouettes, chimneys and a violet reactor glow
   ctx.fillStyle = '#0E1A2E';
   for (const [x, w, h] of [[0, 150, 210], [150, 90, 150], [1020, 120, 190], [1140, 140, 240], [420, 70, 90], [760, 80, 110]])
@@ -68,11 +77,12 @@ function drawBackdrop(ctx, t) {
 function drawTile(ctx, x, y, t) {
   const px = BOARD_X + x * TILE, py = BOARD_Y + y * TILE;
   const code = MAP[y][x];
-  const base = (x + y) % 2 ? '#16233A' : '#131E33';
-  ctx.fillStyle = base; ctx.fillRect(px, py, TILE, TILE);
-  ctx.strokeStyle = 'rgba(80,140,200,.20)'; ctx.lineWidth = 1;
+  // the painted plate is the floor; tiles are a whisper of checker + grid
+  ctx.fillStyle = (x + y) % 2 ? 'rgba(16,28,50,.34)' : 'rgba(8,14,28,.18)';
+  ctx.fillRect(px, py, TILE, TILE);
+  ctx.strokeStyle = 'rgba(110,200,240,.30)'; ctx.lineWidth = 1;
   ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
-  ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fillRect(px, py, TILE, 3);
+  ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(px, py, TILE, 3);
   if (code === '.') { // rivets, conduit seams and scorch marks dress the floor
     ctx.fillStyle = 'rgba(120,170,220,.35)';
     for (const [rx, ry] of [[7, 7], [TILE - 7, 7], [7, TILE - 7], [TILE - 7, TILE - 7]]) {
@@ -87,24 +97,39 @@ function drawTile(ctx, x, y, t) {
       ctx.beginPath(); ctx.ellipse(px + 24, py + 44, 13, 6, 0.4, 0, Math.PI * 2); ctx.fill();
     }
   }
-  if (code === 'C') { // cover crate
-    ctx.fillStyle = '#2A3D5C'; ctx.strokeStyle = '#0A1424'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(px + 10, py + 16, TILE - 20, TILE - 26, 5); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(39,230,255,.5)'; ctx.lineWidth = 2;
-    for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(px + 12, py + 16 + i * 15); ctx.lineTo(px + TILE - 12, py + 16 + i * 15); ctx.stroke(); }
+  if (code === 'C') { // cover: a riveted steel crate stack you can hide behind
+    ctx.fillStyle = 'rgba(0,0,0,.5)';
+    ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 8, 30, 8, 0, 0, Math.PI * 2); ctx.fill();
+    const cg = ctx.createLinearGradient(px, py + 8, px, py + TILE - 8);
+    cg.addColorStop(0, '#46648F'); cg.addColorStop(0.5, '#2A3D5C'); cg.addColorStop(1, '#16263F');
+    ctx.fillStyle = cg; ctx.strokeStyle = '#060D18'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(px + 8, py + 14, TILE - 16, TILE - 22, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5B7FA8'; ctx.fillRect(px + 8, py + 14, TILE - 16, 7); // lit top edge
+    ctx.strokeStyle = 'rgba(6,13,24,.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(px + 8, py + 36); ctx.lineTo(px + TILE - 8, py + 36); ctx.stroke();
+    ctx.fillStyle = '#0E2238';
+    for (const [rx, ry] of [[14, 20], [TILE - 14, 20], [14, TILE - 14], [TILE - 14, TILE - 14]]) {
+      ctx.beginPath(); ctx.arc(px + rx, py + ry, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.save(); ctx.shadowColor = '#27E6FF'; ctx.shadowBlur = 8;
     ctx.fillStyle = '#27E6FF';
-    ctx.beginPath(); ctx.moveTo(px + TILE / 2, py + 24); ctx.lineTo(px + TILE / 2 + 10, py + 30);
-    ctx.lineTo(px + TILE / 2 + 8, py + 46); ctx.lineTo(px + TILE / 2, py + 52);
-    ctx.lineTo(px + TILE / 2 - 8, py + 46); ctx.lineTo(px + TILE / 2 - 10, py + 30);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#FFC94D'; ctx.fillRect(px + TILE / 2 - 9, py + 8, 18, 7);
-  } else if (code === 'H') { // high platform
-    ctx.fillStyle = '#1E3355'; ctx.fillRect(px + 5, py + 5, TILE - 10, TILE - 10);
-    ctx.strokeStyle = '#FFC94D'; ctx.lineWidth = 2.5;
-    ctx.strokeRect(px + 7, py + 7, TILE - 14, TILE - 14);
+    ctx.beginPath(); ctx.moveTo(px + TILE / 2, py + 26); ctx.lineTo(px + TILE / 2 + 11, py + 33);
+    ctx.lineTo(px + TILE / 2 + 9, py + 50); ctx.lineTo(px + TILE / 2, py + 56);
+    ctx.lineTo(px + TILE / 2 - 9, py + 50); ctx.lineTo(px + TILE / 2 - 11, py + 33);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#FFC94D'; ctx.fillRect(px + TILE / 2 - 10, py + 6, 20, 7);
+  } else if (code === 'H') { // high platform: raised ledge with a gold chevron
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(px + 6, py + TILE - 12, TILE - 8, 10);
+    const hg = ctx.createLinearGradient(px, py, px, py + TILE);
+    hg.addColorStop(0, '#35557E'); hg.addColorStop(1, '#1A2C49');
+    ctx.fillStyle = hg; ctx.fillRect(px + 4, py + 4, TILE - 8, TILE - 14);
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(px + 4, py + 4, TILE - 8, 5);
+    ctx.strokeStyle = '#FFC94D'; ctx.lineWidth = 3;
+    ctx.strokeRect(px + 6, py + 6, TILE - 12, TILE - 18);
+    ctx.save(); ctx.shadowColor = '#FFC94D'; ctx.shadowBlur = 9;
     ctx.fillStyle = '#FFC94D';
-    ctx.beginPath(); ctx.moveTo(px + TILE / 2, py + 16); ctx.lineTo(px + TILE / 2 + 9, py + 30);
-    ctx.lineTo(px + TILE / 2 - 9, py + 30); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(px + TILE / 2, py + 14); ctx.lineTo(px + TILE / 2 + 11, py + 30);
+    ctx.lineTo(px + TILE / 2 - 11, py + 30); ctx.closePath(); ctx.fill(); ctx.restore();
   } else if (code === 'X') { // molten conduit
     const pulse = 0.75 + Math.sin(t * 3 + x + y) * 0.25;
     const g = ctx.createRadialGradient(px + TILE / 2, py + TILE / 2, 4, px + TILE / 2, py + TILE / 2, TILE / 2);
@@ -130,30 +155,44 @@ function drawTile(ctx, x, y, t) {
 function drawReactor(ctx, st, t) {
   const cx = BOARD_X + 6 * TILE, cy = BOARD_Y + 4 * TILE; // centre of the 2x2
   const frac = st.reactorHp / st.reactorMax;
-  ctx.fillStyle = '#1A1030'; ctx.strokeStyle = '#A855F7'; ctx.lineWidth = 2;
+  const pulse = 0.5 + Math.sin(t * 2.4) * 0.5;
+  // violet aura pooling on the tiles around the cradle
+  const aura = ctx.createRadialGradient(cx, cy + 30, 20, cx, cy + 30, 190);
+  aura.addColorStop(0, 'rgba(168,85,247,' + (0.30 + pulse * 0.14) + ')');
+  aura.addColorStop(1, 'rgba(168,85,247,0)');
+  ctx.fillStyle = aura; ctx.fillRect(cx - 200, cy - 170, 400, 400);
+  ctx.strokeStyle = 'rgba(192,132,252,.55)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.roundRect(BOARD_X + 5 * TILE + 3, BOARD_Y + 3 * TILE + 3, TILE * 2 - 6, TILE * 2 - 6, 12);
-  ctx.fill(); ctx.stroke();
-  ctx.save();
-  ctx.shadowColor = '#A855F7'; ctx.shadowBlur = 34 + Math.sin(t * 2.4) * 10;
-  const g = ctx.createLinearGradient(cx, cy - 74, cx, cy + 62);
-  g.addColorStop(0, '#F3E8FF'); g.addColorStop(0.4, '#C084FC'); g.addColorStop(1, '#6D28D9');
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - 76); ctx.lineTo(cx + 34, cy - 18); ctx.lineTo(cx + 22, cy + 52);
-  ctx.lineTo(cx, cy + 66); ctx.lineTo(cx - 22, cy + 52); ctx.lineTo(cx - 34, cy - 18);
-  ctx.closePath(); ctx.fillStyle = g; ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(cx, cy - 76); ctx.lineTo(cx, cy + 66);
-  ctx.moveTo(cx - 34, cy - 18); ctx.lineTo(cx + 34, cy - 18); ctx.stroke();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,.55)';
+  ctx.beginPath(); ctx.ellipse(cx, cy + 66, 62, 14, 0, 0, Math.PI * 2); ctx.fill();
+  const img = spriteImage('reactor');
+  if (img) {
+    const h = 216, w = h * img.naturalWidth / img.naturalHeight;
+    ctx.save();
+    ctx.shadowColor = '#A855F7'; ctx.shadowBlur = 30 + pulse * 22;
+    ctx.drawImage(img, cx - w / 2, cy + 72 - h, w, h);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.shadowColor = '#A855F7'; ctx.shadowBlur = 34 + pulse * 20;
+    const g = ctx.createLinearGradient(cx, cy - 74, cx, cy + 62);
+    g.addColorStop(0, '#F3E8FF'); g.addColorStop(0.4, '#C084FC'); g.addColorStop(1, '#6D28D9');
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 76); ctx.lineTo(cx + 34, cy - 18); ctx.lineTo(cx + 22, cy + 52);
+    ctx.lineTo(cx, cy + 66); ctx.lineTo(cx - 22, cy + 52); ctx.lineTo(cx - 34, cy - 18);
+    ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+    ctx.restore();
+  }
   for (let i = 0; i < 3; i++) { // orbiting shards
     const a = t * 0.9 + i * 2.09;
-    const sx = cx + Math.cos(a) * 56, sy = cy - 6 + Math.sin(a) * 34;
+    const sx = cx + Math.cos(a) * 64, sy = cy - 22 + Math.sin(a) * 38;
     ctx.fillStyle = '#C084FC';
     ctx.beginPath(); ctx.moveTo(sx, sy - 11); ctx.lineTo(sx + 7, sy + 6); ctx.lineTo(sx - 7, sy + 6);
     ctx.closePath(); ctx.fill();
   }
-  text(ctx, 'LAST REACTOR ' + st.reactorHp + '/' + st.reactorMax, cx, cy + 56, 13, '#E9D5FF', 'center', 800);
-  hpBar(ctx, cx - 52, cy + 64, 104, frac, '#A855F7');
+  text(ctx, 'LAST REACTOR ' + st.reactorHp + '/' + st.reactorMax, cx, cy + 84, 13, '#E9D5FF', 'center', 900);
+  hpBar(ctx, cx - 56, cy + 92, 112, frac, '#A855F7');
 }
 
 function highlightTile(ctx, x, y, fill, edge) {
@@ -164,11 +203,13 @@ function highlightTile(ctx, x, y, fill, edge) {
 
 function drawBoard(ctx, st, ui, t) {
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 24;
+  ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 28;
   ctx.fillStyle = '#0D1626';
   ctx.fillRect(BOARD_X - 8, BOARD_Y - 8, COLS * TILE + 16, ROWS * TILE + 16);
   ctx.restore();
-  ctx.strokeStyle = '#2A4568'; ctx.lineWidth = 2;
+  const plate = spriteImage('arena');
+  if (plate) ctx.drawImage(plate, BOARD_X, BOARD_Y, COLS * TILE, ROWS * TILE);
+  ctx.strokeStyle = '#3D6A9E'; ctx.lineWidth = 2.5;
   ctx.strokeRect(BOARD_X - 8, BOARD_Y - 8, COLS * TILE + 16, ROWS * TILE + 16);
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
     if (MAP[y][x] !== 'R') drawTile(ctx, x, y, t);
@@ -181,9 +222,16 @@ function drawBoard(ctx, st, ui, t) {
   }
   if (ui.skillTiles) for (const { x, y } of ui.skillTiles) highlightTile(ctx, x, y, 'rgba(168,85,247,.22)', '#A855F7');
   drawReactor(ctx, st, t);
-  if (ui.path) { // dotted path preview to the hovered tile
+  if (ui.path && ui.path.length) { // dashed route preview to the hovered tile
+    ctx.save();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.setLineDash([2, 11]); ctx.shadowColor = '#27E6FF'; ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ui.path.forEach((p, i) => i ? ctx.lineTo(tileCX(p.x), tileCY(p.y)) : ctx.moveTo(tileCX(p.x), tileCY(p.y)));
+    ctx.stroke(); ctx.restore();
+    const end = ui.path[ui.path.length - 1];
     ctx.fillStyle = '#FFFFFF';
-    for (const p of ui.path) { ctx.beginPath(); ctx.arc(tileCX(p.x), tileCY(p.y), 6, 0, Math.PI * 2); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(tileCX(end.x), tileCY(end.y), 7, 0, Math.PI * 2); ctx.fill();
   }
   if (ui.cursor) {
     ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5;
@@ -214,7 +262,7 @@ function drawBoard(ctx, st, ui, t) {
       ctx.beginPath(); ctx.arc(cx + 26, feet - 88, 11, 0, Math.PI * 2); ctx.fill();
       text(ctx, '!', cx + 26, feet - 87, 15, '#FFFFFF', 'center', 900);
     }
-    drawUnitSprite(ctx, u.kind, cx, feet, u.boss ? 112 : 86, u.side === 'enemy', t + u.id, u.flash);
+    drawUnitSprite(ctx, u.kind, cx, feet, u.boss ? 132 : 100, u.side === 'enemy', t + u.id, u.flash);
     if (u.stunned > 0) text(ctx, 'STUNNED', cx, feet - 84, 12, '#C084FC', 'center', 900);
     if (u.overcharged) text(ctx, 'OVERCHARGED', cx, feet - 84, 11, '#FFC94D', 'center', 900);
     // HP bar + numbers + AP pips
@@ -249,12 +297,20 @@ function drawBoard(ctx, st, ui, t) {
 }
 
 function drawPreview(ctx, pv) {
-  const w = 248, h = pv.lines.length * 21 + 34;
-  const x = Math.min(W - w - 8, Math.max(8, pv.x + 18));
-  const y = Math.min(H - h - 8, Math.max(52, pv.y - h - 14));
-  panel(ctx, x, y, w, h, pv.kills ? '#FF3D54' : PALETTE.panelEdge);
-  text(ctx, pv.title, x + 12, y + 17, 14, '#FFFFFF', 'left', 800);
-  pv.lines.forEach((ln, i) => text(ctx, ln, x + 12, y + 40 + i * 21, 13, i === 0 ? '#FFC94D' : PALETTE.muted, 'left', 700));
+  // big combat readout pinned near the target: hit %, damage, KILL
+  const w = 272, h = pv.lines.length * 24 + 42;
+  const x = Math.min(W - w - 8, Math.max(8, pv.x + 22));
+  const y = Math.min(H - h - 8, Math.max(52, pv.y - h - 18));
+  panel(ctx, x, y, w, h, pv.kills ? '#FF3D54' : '#FFC94D');
+  text(ctx, pv.title, x + 14, y + 20, pv.kills ? 14 : 15.5, '#FFFFFF', 'left', 900);
+  pv.lines.forEach((ln, i) => text(ctx, ln, x + 14, y + 48 + i * 24, i === 0 ? 16 : 13.5,
+    i === 0 ? '#FFC94D' : PALETTE.text, 'left', i === 0 ? 900 : 700));
+  if (pv.kills) {
+    ctx.save(); ctx.shadowColor = '#FF3D54'; ctx.shadowBlur = 14;
+    ctx.fillStyle = '#FF3D54';
+    ctx.beginPath(); ctx.roundRect(x + w - 66, y + 8, 54, 26, 6); ctx.fill(); ctx.restore();
+    text(ctx, 'KILL', x + w - 39, y + 21, 15, '#FFFFFF', 'center', 900);
+  }
 }
 
 function drawTopBar(ctx, st, ui, t) {
@@ -307,8 +363,8 @@ function drawSquadPanel(ctx, st, ui, t) {
 function drawObjectivePanel(ctx, st, ui, t) {
   panel(ctx, 1064, 54, 208, 576);
   text(ctx, 'OBJECTIVE', 1078, 76, 15, '#C084FC', 'left', 900);
-  text(ctx, 'Break the siege force.', 1078, 98, 13, '#FFFFFF', 'left', 700);
-  text(ctx, 'Keep the reactor alive.', 1078, 118, 13, '#FFFFFF', 'left', 700);
+  text(ctx, 'DEFEND THE', 1078, 100, 17, '#FFFFFF', 'left', 900);
+  text(ctx, 'LAST REACTOR', 1078, 122, 17, '#C084FC', 'left', 900);
   const foes = living(st, 'enemy');
   text(ctx, 'Siege machines left: ' + foes.length, 1078, 144, 13, PALETTE.enemy, 'left', 800);
   text(ctx, 'Reactor hull', 1078, 170, 12, PALETTE.muted, 'left', 700);

@@ -26,6 +26,9 @@ node serve.ts   # then open http://localhost:8080
 
 Static files only, no build step, no network requests. `main.ts` (Node 22)
 packages `game/` and `screenshots/` into `/output` with a `dossier.json`.
+The seven mecha, the reactor and the foundry floor are hand-painted sprites
+in `game/assets/`; screenshot scenes stage deterministically with
+`?shot=hero|strike|overcharge|siege`.
 
 ---
 
